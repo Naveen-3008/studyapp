@@ -1,3 +1,27 @@
+async function parseApiResponse(res: Response, fallbackError: string) {
+  const contentType = res.headers.get('content-type') || '';
+  const isJson = contentType.includes('application/json');
+
+  if (!res.ok) {
+    const errorData = isJson ? await res.json().catch(() => ({})) : {};
+    if (res.status === 404 || res.status === 405) {
+      throw new Error(
+        errorData.error ||
+          `Backend API route unavailable (HTTP ${res.status}). Please ensure the server or Vercel API deployment is active.`
+      );
+    }
+    throw new Error(errorData.error || `${fallbackError} (HTTP ${res.status})`);
+  }
+
+  if (!isJson) {
+    throw new Error(
+      'Received an unexpected non-JSON response from the API server. Please redeploy or restart the backend.'
+    );
+  }
+
+  return res.json();
+}
+
 export async function generateCurriculum(payload: {
   subject: string;
   topic: string;
@@ -13,11 +37,10 @@ export async function generateCurriculum(payload: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  if (!res.ok) {
-    const errorData = await res.json().catch(() => ({}));
-    throw new Error(errorData.error || 'Something went wrong while building your learning path. Let’s try again.');
-  }
-  return res.json();
+  return parseApiResponse(
+    res,
+    'Something went wrong while building your learning path. Let’s try again.'
+  );
 }
 
 export async function simplifyCurriculum(payload: {
@@ -31,10 +54,7 @@ export async function simplifyCurriculum(payload: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  if (!res.ok) {
-    throw new Error('Unable to update curriculum right now. Please try again.');
-  }
-  return res.json();
+  return parseApiResponse(res, 'Unable to update curriculum right now. Please try again.');
 }
 
 export async function generateSubtopicContent(payload: {
@@ -49,10 +69,7 @@ export async function generateSubtopicContent(payload: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  if (!res.ok) {
-    throw new Error('Failed to generate subtopic learning module.');
-  }
-  return res.json();
+  return parseApiResponse(res, 'Failed to generate subtopic learning module.');
 }
 
 export async function evaluatePractice(payload: {
@@ -68,10 +85,7 @@ export async function evaluatePractice(payload: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  if (!res.ok) {
-    throw new Error('Could not evaluate practice answer.');
-  }
-  return res.json();
+  return parseApiResponse(res, 'Could not evaluate practice answer.');
 }
 
 export async function evaluateAssessment(payload: {
@@ -85,10 +99,7 @@ export async function evaluateAssessment(payload: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  if (!res.ok) {
-    throw new Error('Failed to evaluate assessment submission.');
-  }
-  return res.json();
+  return parseApiResponse(res, 'Failed to evaluate assessment submission.');
 }
 
 export async function askAICoach(payload: {
@@ -101,10 +112,7 @@ export async function askAICoach(payload: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  if (!res.ok) {
-    throw new Error('AI Coach is temporarily unreachable.');
-  }
-  return res.json();
+  return parseApiResponse(res, 'AI Coach is temporarily unreachable.');
 }
 
 export async function searchYouTubeResources(payload: {
@@ -117,8 +125,5 @@ export async function searchYouTubeResources(payload: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  if (!res.ok) {
-    throw new Error('Unable to retrieve YouTube resources.');
-  }
-  return res.json();
+  return parseApiResponse(res, 'Unable to retrieve YouTube resources.');
 }

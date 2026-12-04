@@ -1,8 +1,7 @@
 import express from 'express';
 import path from 'path';
 import dotenv from 'dotenv';
-import { GoogleGenAI, Type } from '@google/genai';
-import { createServer as createViteServer } from 'vite';
+import { GoogleGenAI, Type, ThinkingLevel } from '@google/genai';
 
 dotenv.config();
 
@@ -70,12 +69,22 @@ async function generateWithCascadeAndRetry(
   ];
 
   let lastError: any = null;
-  const timeoutLimit = options.timeoutMs || 28000;
+  const startTime = Date.now();
+  const maxTotalMs = process.env.VERCEL ? 8500 : 45000;
+  const baseTimeoutLimit = options.timeoutMs || (process.env.VERCEL ? 7500 : 28000);
 
   for (const model of modelsToTry) {
     for (let attempt = 0; attempt < 2; attempt++) {
+      const remainingMs = maxTotalMs - (Date.now() - startTime);
+      if (remainingMs <= 800) {
+        throw lastError || new Error('Request time budget exceeded.');
+      }
+      const timeoutLimit = Math.min(baseTimeoutLimit, remainingMs);
+
       try {
-        const config: Record<string, any> = {};
+        const config: Record<string, any> = {
+          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+        };
         if (options.systemInstruction) {
           config.systemInstruction = options.systemInstruction;
         }
@@ -91,7 +100,7 @@ async function generateWithCascadeAndRetry(
         const responsePromise = ai.models.generateContent({
           model,
           contents,
-          config: Object.keys(config).length > 0 ? config : undefined,
+          config,
         });
 
         const response = await withTimeout(responsePromise, timeoutLimit, `${model} (attempt ${attempt + 1})`);
@@ -125,7 +134,7 @@ async function generateWithCascadeAndRetry(
         }
 
         // For temporary network timeout or socket drop on attempt 0, wait briefly before 1 quick retry
-        if (attempt === 0) {
+        if (attempt === 0 && !process.env.VERCEL) {
           await new Promise((r) => setTimeout(r, 500));
           continue;
         }
@@ -1718,10 +1727,11 @@ app.post('/api/youtube/search', async (req, res) => {
 });
 
 // -------------------------------------------------------------
-// Vite Middleware / Static Server
+// Vite Middleware / Static Server (Standalone Node / AI Studio)
 // -------------------------------------------------------------
 async function startServer() {
   if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
@@ -1740,4 +1750,9 @@ async function startServer() {
   });
 }
 
-startServer();
+if (!process.env.VERCEL) {
+  startServer();
+}
+
+export { app };
+export default app;
