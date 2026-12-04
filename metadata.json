@@ -1,0 +1,6 @@
+{
+  "name": "StudyOS — AI Personal Learning System",
+  "description": "An AI-powered personal learning system that turns learning goals into adaptive curriculums, schedules, practice modules, assessments, mastery tracking, and personalized study books.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
